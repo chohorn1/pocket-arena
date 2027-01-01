@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="ko" data-wide>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#060916">
+<meta name="color-scheme" content="dark">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>포켓 아레나 TCG</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23060a18'/%3E%3Crect x='17' y='9' width='30' height='46' rx='6' fill='none' stroke='%23ffd86b' stroke-width='4'/%3E%3Cpath d='M32 22l8 10-8 12-8-12z' fill='%23ff7a3c'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="styles.css?v=1">
+</head>
+<body>
+<div id="app">
+  <main id="main">
+    <section class="panel" id="panelHome" aria-label="홈 · 팩"></section>
+    <section class="panel" id="panelBattle" aria-label="배틀"></section>
+    <section class="panel" id="panelDecks" aria-label="내 덱"></section>
+    <section class="panel" id="panelCollection" aria-label="도감"></section>
+  </main>
+
+  <nav id="tabbar" aria-label="주요 메뉴">
+    <button type="button" class="tab-btn is-on" data-act="tab" data-tab="home" aria-label="팩">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="3" width="12" height="18" rx="2.4"/><path d="M6.5 8.5h11M12 12l2.4 3-2.4 3.2L9.6 15z"/></svg>
+      <span>팩</span>
+    </button>
+    <button type="button" class="tab-btn" data-act="tab" data-tab="battle" aria-label="배틀">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 2.8v5.9c0 4.4-2.9 7.5-7 9.3-4.1-1.8-7-4.9-7-9.3V5.8z"/><path d="M12.6 7.2l-3.2 5.2h3.6l-1.2 4.4 3.6-5.6h-3.6z"/></svg>
+      <span>배틀</span>
+    </button>
+    <button type="button" class="tab-btn" data-act="tab" data-tab="decks" aria-label="덱">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="7" width="11" height="14" rx="2.2"/><path d="M8.5 4H18a2.5 2.5 0 0 1 2.5 2.5V17"/><path d="M9.5 12.5l3 1.8-3 1.8z"/></svg>
+      <span>덱</span>
+    </button>
+    <button type="button" class="tab-btn" data-act="tab" data-tab="collection" aria-label="도감">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.2C10 4.7 7 4 4 4v14c3 0 6 .7 8 2.1 2-1.4 5-2.1 8-2.1V4c-3 0-6 .7-8 2.2z"/><path d="M12 6.2v13.9"/></svg>
+      <span>도감</span>
+    </button>
+  </nav>
+
+  <div id="overlayRoot"></div>
+</div>
+<script src="app.js?v=1"></script>
+</body>
+</html>
