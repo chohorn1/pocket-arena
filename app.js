@@ -168,7 +168,7 @@
   };
 
   const S = { cards: {}, decks: null, economy: null, stats: null, settings: null, uidSeq: 0 };
-  const UI = { tab: 'home', filter: 'all', orbSel: false, target: null, editing: null, packReveal: null, revealBusy: false, scanner: null, confirmFn: null, testQueue: null };
+  const UI = { tab: 'home', filter: 'all', orbSel: false, target: null, zoomActive: false, editing: null, packReveal: null, revealBusy: false, scanner: null, confirmFn: null, testQueue: null };
   let battle = null;
   let lastFreePacks = null;
 
@@ -367,30 +367,43 @@
     return '<span class="pips">' + [0, 1, 2].map(i => '<i class="pip ' + (i < n ? 'on' : '') + '"></i>').join('') + '</span>';
   }
 
+  function fcChipsHTML(def) {
+    const weakTxt = def.weak && def.weak.length ? def.weak.map(w => TYPES[w].ko).join('·') : '없음';
+    const stageTxt = def.stage ? (def.stage + '진화') : '기본';
+    return '<div class="fc-chips"><span class="fc-chip fc-weak">약점 ' + weakTxt + '</span><span class="fc-chip">' + stageTxt + '</span></div>';
+  }
+
   function fcHTML(inst, cls, side, zone, extra) {
     const def = CARDS[inst.cid];
     const rem = Math.max(0, def.hp - inst.dmg);
     const pct = Math.max(0, Math.round(rem / def.hp * 100));
     const hpCls = pct <= 30 ? 'low' : pct <= 60 ? 'warn' : '';
     const energy = inst.energy.map(t => '<i class="orb t-' + t + '"></i>').join('');
+    const isActive = cls === 'mid';
     return '<button type="button" class="fcard ' + cls + ' r' + def.rarity + ' t-' + def.type + ' ' + (extra || '') + '" ' +
       'data-act="field-card" data-side="' + side + '" data-zone="' + zone + '" data-uid="' + inst.uid + '">' +
+      '<div class="fc-top"><span class="fc-name">' + esc(def.name) + '</span>' + (def.ex ? '<span class="fc-ex">ex</span>' : '') + '<span class="fc-hp ' + hpCls + '">' + rem + '</span></div>' +
       '<img class="fc-img" src="' + def.art + '" alt="" draggable="false">' +
       (def.rarity >= 4 ? '<div class="fc-holo"></div>' : '') +
       '<div class="fc-shade"></div>' +
-      (def.ex ? '<span class="fc-ex">ex</span>' : '') +
-      '<div class="fc-top"><span class="fc-name">' + esc(def.name) + '</span><span class="fc-hp ' + hpCls + '">' + rem + '</span></div>' +
-      '<div class="fc-bottom"><div class="fc-energy">' + energy + '</div><div class="fc-hpbar"><i class="' + hpCls + '" style="width:' + pct + '%"></i></div></div>' +
+      '<div class="fc-bottom">' + (isActive ? fcChipsHTML(def) : '') +
+      '<div class="fc-energy">' + energy + '</div>' +
+      '<div class="fc-hpbar"><i class="' + hpCls + '" style="width:' + pct + '%"></i></div></div>' +
       '</button>';
   }
 
-  function handCardHTML(inst, idx) {
+  function handCardHTML(inst, idx, n) {
     const def = CARDS[inst.cid];
-    return '<button type="button" class="fcard hcard r' + def.rarity + ' t-' + def.type + '" data-act="hand-card" data-hand="' + idx + '">' +
+    const total = n || 1;
+    const off = idx - (total - 1) / 2;
+    const step = total > 6 ? 2.3 : 3.2;
+    const rot = Math.max(-9, Math.min(9, off * step));
+    const dy = Math.abs(off) * Math.abs(off) * 1.15;
+    return '<button type="button" class="fcard hcard r' + def.rarity + ' t-' + def.type + '" style="--rot:' + rot.toFixed(1) + 'deg;--dy:' + dy.toFixed(1) + 'px" data-act="hand-card" data-hand="' + idx + '">' +
+      '<div class="fc-top"><span class="fc-name">' + esc(def.name) + '</span>' + (def.kind === 'monster' ? '<span class="fc-hp">' + def.hp + '</span>' : '') + '</div>' +
       '<img class="fc-img" src="' + def.art + '" alt="" draggable="false">' +
       (def.rarity >= 4 ? '<div class="fc-holo"></div>' : '') +
       '<div class="fc-shade"></div>' +
-      '<div class="fc-top"><span class="fc-name">' + esc(def.name) + '</span>' + (def.kind === 'monster' ? '<span class="fc-hp">' + def.hp + '</span>' : '') + '</div>' +
       (def.kind === 'trainer' ? '<div class="fc-kind">' + (def.trainer === 'supporter' ? '서포터' : '아이템') + '</div>' : '') +
       '</button>';
   }
@@ -400,10 +413,10 @@
     const name = owned > 0 ? esc(def.name) : '???';
     return '<button type="button" class="ctile' + (owned > 0 ? '' : ' sil') + '" data-act="coll-card" data-cid="' + def.id + '">' +
       '<div class="fcard r' + r + ' t-' + def.type + '" style="width:100%">' +
+      '<div class="fc-top"><span class="fc-name">' + name + '</span>' + (def.kind === 'monster' && owned > 0 ? '<span class="fc-hp">' + def.hp + '</span>' : '') + '</div>' +
       '<img class="fc-img" src="' + def.art + '" alt="" draggable="false">' +
       (r >= 4 ? '<div class="fc-holo"></div>' : '') +
       '<div class="fc-shade"></div>' +
-      '<div class="fc-top"><span class="fc-name">' + name + '</span>' + (def.kind === 'monster' && owned > 0 ? '<span class="fc-hp">' + def.hp + '</span>' : '') + '</div>' +
       (def.kind === 'trainer' && owned > 0 ? '<div class="fc-kind">' + (def.trainer === 'supporter' ? '서포터' : '아이템') + '</div>' : '') +
       '</div>' +
       (owned > 0 ? '<span class="cnt">×' + owned + '</span>' : '') +
@@ -798,7 +811,7 @@
       }
     }
     battle = b;
-    UI.orbSel = false; UI.target = null; UI.scanner = null;
+    UI.orbSel = false; UI.target = null; UI.scanner = null; UI.zoomActive = false;
     closeOverlay('sheetOverlay'); closeOverlay('pickerOverlay'); closeOverlay('bdeckOverlay');
     const basics = [];
     b.player.hand.forEach((h, i) => { const d = defOf(h); if (d.kind === 'monster' && d.stage === 0) basics.push(i); });
@@ -830,6 +843,7 @@
   function startTurn(side) {
     const b = battle; if (!b || b.winner) return;
     b.turnSide = side; b.turnCount++; b.pending = null;
+    UI.zoomActive = false;
     const sd = b[side];
     sd.turnNo++;
     sd.flags = { attached: false, retreated: false, supporter: false, attacked: false, retreatDiscount: 0 };
@@ -869,6 +883,7 @@
     }
     UI.target = null;
     UI.orbSel = !UI.orbSel;
+    UI.zoomActive = false;
     Sound.tap();
     renderBattlePanel();
   }
@@ -955,10 +970,18 @@
       Sound.orb();
       logBoth(b, '나: ' + defOf(inst).name + '에게 ' + TYPES[t].ko + ' 에너지 부착');
       renderBattlePanel();
+      energyArcFX(inst.uid, t);
       return;
     }
     const tg = UI.target;
-    if (!tg) return;
+    if (!tg) {
+      if (side === 'player' && zone === 'active' && b.turnSide === 'player' && !b.busy && !b.pending) {
+        UI.zoomActive = !UI.zoomActive;
+        Sound.tap();
+        renderBattlePanel();
+      }
+      return;
+    }
     if (tg.kind === 'evolve' && side === 'player') {
       const handInst = b.player.hand[tg.handIdx];
       if (!handInst || !validEvolveTarget(b, handInst, inst)) { toast('이 몬스터는 지금 진화할 수 없습니다'); return; }
@@ -1012,6 +1035,7 @@
   function onRetreat() {
     const b = battle; if (!b || b.winner || b.setup) return;
     if (b.turnSide !== 'player' || b.busy || b.pending) return;
+    UI.zoomActive = false;
     const sd = b.player; if (!sd.active) return;
     if (sd.flags.retreated) { toast('이번 턴에는 이미 후퇴했습니다'); return; }
     if (!sd.bench.length) { toast('교체할 벤치 몬스터가 없습니다'); return; }
@@ -1091,6 +1115,70 @@
     setTimeout(() => { if (f.parentNode) f.parentNode.removeChild(f); }, 640);
   }
 
+  function energyArcFX(uid, type) {
+    const stage = document.getElementById('batStage'); if (!stage) return;
+    const orbEl = document.getElementById('energyOrb');
+    const cardEl = fieldEl('player', uid);
+    if (!orbEl || !cardEl) return;
+    const sr = stage.getBoundingClientRect(), or = orbEl.getBoundingClientRect(), cr = cardEl.getBoundingClientRect();
+    if (!sr.width || !or.width || !cr.width) return;
+    const x0 = or.left - sr.left + or.width / 2, y0 = or.top - sr.top + or.height / 2;
+    const x1 = cr.left - sr.left + cr.width / 2, y1 = cr.top - sr.top + cr.height / 2;
+    const dx = x1 - x0, dy = y1 - y0;
+    const c = TCOL[type] || ['#ffd166', '#fff6cf', 'rgba(255,220,120,.6)'];
+    const el = document.createElement('i');
+    el.className = 'orb-fly';
+    el.style.left = x0 + 'px'; el.style.top = y0 + 'px';
+    el.style.background = 'radial-gradient(circle at 34% 28%, #fff 0%, ' + c[1] + ' 30%, ' + c[0] + ' 70%, rgba(0,0,0,.4) 100%)';
+    el.style.boxShadow = '0 0 18px ' + c[0] + ', 0 0 34px ' + c[2];
+    stage.appendChild(el);
+    const done = () => { if (el.parentNode) el.parentNode.removeChild(el); };
+    try {
+      const anim = el.animate([
+        { transform: 'translate(-50%,-50%) scale(1)', offset: 0 },
+        { transform: 'translate(calc(-50% + ' + (dx * 0.45).toFixed(1) + 'px), calc(-50% + ' + (dy * 0.45 - 64).toFixed(1) + 'px)) scale(1.18)', offset: 0.5 },
+        { transform: 'translate(calc(-50% + ' + dx.toFixed(1) + 'px), calc(-50% + ' + dy.toFixed(1) + 'px)) scale(.5)', opacity: 0.15, offset: 1 }
+      ], { duration: 470, easing: 'cubic-bezier(.3,.1,.3,1)' });
+      anim.onfinish = done;
+      setTimeout(done, 720);
+    } catch (e) { done(); }
+  }
+
+  function gemFlyFX(fromEl, side, pts) {
+    const stage = document.getElementById('batStage'); if (!stage || !fromEl) return;
+    const sr = stage.getBoundingClientRect(), fr = fromEl.getBoundingClientRect();
+    if (!sr.width || !fr.width) return;
+    const targetId = side === 'player' ? 'pipsPlayer' : 'pipsAi';
+    const target = document.getElementById(targetId);
+    const x0 = fr.left - sr.left + fr.width / 2, y0 = fr.top - sr.top + fr.height / 2;
+    const tr = target ? target.getBoundingClientRect() : null;
+    const x1 = (tr && tr.width) ? (tr.left - sr.left + tr.width / 2) : sr.width / 2;
+    const y1 = (tr && tr.height) ? (tr.top - sr.top + tr.height / 2) : 24;
+    const dx = x1 - x0, dy = y1 - y0;
+    for (let i = 0; i < pts; i++) {
+      const el = document.createElement('i');
+      el.className = 'gem-fly';
+      el.style.left = x0 + 'px'; el.style.top = y0 + 'px';
+      stage.appendChild(el);
+      const done = () => { if (el.parentNode) el.parentNode.removeChild(el); };
+      try {
+        const anim = el.animate([
+          { transform: 'translate(-50%,-50%) scale(.4) rotate(0deg)', opacity: 0, offset: 0 },
+          { transform: 'translate(calc(-50% + ' + (dx * 0.3).toFixed(1) + 'px), calc(-50% + ' + (dy * 0.3 - 44).toFixed(1) + 'px)) scale(1.3) rotate(90deg)', opacity: 1, offset: 0.35 },
+          { transform: 'translate(calc(-50% + ' + dx.toFixed(1) + 'px), calc(-50% + ' + dy.toFixed(1) + 'px)) scale(.7) rotate(180deg)', opacity: 0.35, offset: 1 }
+        ], { duration: 620, delay: i * 110, easing: 'cubic-bezier(.3,.2,.4,1)' });
+        anim.onfinish = done;
+        setTimeout(done, 1050 + i * 110);
+      } catch (e) { done(); }
+    }
+    setTimeout(() => {
+      const pp = document.getElementById(targetId);
+      if (!pp) return;
+      pp.classList.add('pip-flash');
+      setTimeout(() => { if (pp) pp.classList.remove('pip-flash'); }, 620);
+    }, 560);
+  }
+
   async function playerAttack(idx) {
     const b = battle; if (!b) return;
     if (!canPlayerAttack(idx)) {
@@ -1100,7 +1188,7 @@
       else if (sd.active && sd.active.energy.length < (defOf(sd.active).attacks[idx] || { cost: 0 }).cost) toast('에너지가 부족합니다');
       return;
     }
-    b.busy = true; UI.orbSel = false; UI.target = null;
+    b.busy = true; UI.orbSel = false; UI.target = null; UI.zoomActive = false;
     const sd = b.player;
     const atk = defOf(sd.active).attacks[idx];
     sd.flags.attacked = true;
@@ -1145,6 +1233,7 @@
       logBoth(b, 'KO! ' + dDef.name + ' 기절 → ' + (side === 'player' ? '나' : sd.name) + ' ' + pts + '포인트');
       Sound.ko();
       if (defEl) defEl.classList.add('ko');
+      gemFlyFX(defEl, side, pts);
       const stage = document.getElementById('batStage');
       if (stage) {
         const kb = document.createElement('div'); kb.className = 'ko-banner';
@@ -1478,7 +1567,8 @@
     if (b.setup) return { text: '스타팅 몬스터를 선택하세요' };
     if (b.winner) return { text: b.winner === 'player' ? '승리!' : '배틀 종료' };
     if (b.pending && b.pending.kind === 'promote') return { text: '벤치 몬스터를 탭해 배틀필드로 내보내세요' };
-    if (b.turnSide === 'ai' || b.busy) return { idle: '상대가 생각 중…' };
+    if (b.turnSide === 'ai') return { idle: '상대가 생각 중…' };
+    if (b.busy) return { idle: '공격 중…' };
     if (UI.target) {
       const map = { evolve: '진화할 몬스터를 선택하세요', potion: '회복할 몬스터를 선택하세요', gale: '끌어낼 상대 벤치 몬스터를 선택하세요', retreat: '교체할 벤치 몬스터를 선택하세요' };
       return { text: map[UI.target.kind] || '대상을 선택하세요', cancel: true };
@@ -1491,6 +1581,57 @@
     return { idle: '몬스터를 내거나 진화하고 공격하세요' };
   }
 
+  function pileHTML(kind, n) {
+    return '<div class="pile pile-' + kind + '"><i class="pile-back"></i><b>' + n + '</b></div>';
+  }
+
+  function oppHandHTML(n) {
+    const show = Math.min(n, 8);
+    const mid = (show - 1) / 2;
+    let h = '';
+    for (let i = 0; i < show; i++) h += '<i class="back-mini" style="--rot:' + ((i - mid) * 5).toFixed(1) + 'deg"></i>';
+    if (n > show) h += '<span class="back-more">+' + (n - show) + '</span>';
+    if (!n) h = '<span class="back-none"></span>';
+    return h;
+  }
+
+  function atkButtonsHTML(b) {
+    const me = b.player;
+    if (!me.active) return '<div class="atk-none">배틀필드에 몬스터가 없습니다</div>';
+    const actDef = defOf(me.active);
+    return actDef.attacks.map((a, i) => {
+      const ok = canPlayerAttack(i);
+      const cost = orbs(a.cost, actDef.type, Math.min(me.active.energy.length, a.cost));
+      return '<button type="button" class="atk-btn ' + (ok ? 'can' : '') + '" data-act="attack" data-atk="' + i + '" ' + (ok ? '' : 'disabled') + '>' +
+        '<span class="atk-cost">' + cost + '</span><span class="atk-name">' + esc(a.name) + '</span><span class="atk-dmg">' + a.dmg + '</span></button>';
+    }).join('');
+  }
+
+  function retreatButtonHTML(b) {
+    const me = b.player;
+    const canAct = b.turnSide === 'player' && !b.winner && !b.busy && !b.pending && !b.setup;
+    const rcost = me.active ? retreatCost(me) : 0;
+    const canRetreat = canAct && me.active && me.bench.length > 0 && !me.flags.retreated && me.active.energy.length >= rcost;
+    return '<button type="button" class="retreat-btn ' + (canRetreat ? 'can' : '') + '" data-act="retreat" ' + (canRetreat ? '' : 'disabled') + '>' +
+      '<span class="rb-t">후퇴' + (rcost === 0 ? ' 0' : '') + '</span>' +
+      '<span class="rb-c">' + (rcost > 0 ? new Array(Math.min(rcost, 4)).fill('<i class="orb ret"></i>').join('') : '') + (rcost > 4 ? '<span style="font-size:9px">+' + (rcost - 4) + '</span>' : '') + '</span></button>';
+  }
+
+  function activeZoomHTML(b) {
+    const me = b.player, ai = b.ai;
+    if (!me.active) return '';
+    const def = defOf(me.active);
+    const weakTxt = def.weak && def.weak.length ? def.weak.map(w => TYPES[w].ko + ' +20').join(' · ') : '없음';
+    const exploit = !!(ai.active && defOf(ai.active).weak.indexOf(def.type) >= 0);
+    return '<div class="pocket-zoom" id="activeZoom" data-act="zoom-close">' +
+      '<div class="zoom-inner" data-act="noop">' +
+      '<div class="zoom-card">' + renderFullCard(def) + '</div>' +
+      '<div class="zoom-meta"><span class="zoom-weak">약점 ' + weakTxt + '</span>' + (exploit ? '<span class="zoom-adv">상대 약점 공격!</span>' : '') + '</div>' +
+      '<div class="zoom-controls">' + atkButtonsHTML(b) + retreatButtonHTML(b) + '</div>' +
+      '<button type="button" class="zoom-close-btn" data-act="zoom-close">닫기</button>' +
+      '</div></div>';
+  }
+
   function battleViewHTML(b) {
     const me = b.player, ai = b.ai;
     const tier = TIERS.find(t => t.id === b.tier) || { name: '' };
@@ -1498,19 +1639,22 @@
     const tset = computeTargetable();
     const extraCls = (inst) => tset.has(inst.uid) ? 'targetable tappable' : '';
 
+    const emptySlot = '<div class="slot-empty"><span>빈 슬롯</span></div>';
     const aiBench = [];
-    for (let i = 0; i < 3; i++) aiBench.push(ai.bench[i] ? fcHTML(ai.bench[i], 'mini', 'ai', 'bench', extraCls(ai.bench[i])) : '<div class="slot-empty">빈 슬롯</div>');
-    const aiActive = ai.active ? fcHTML(ai.active, 'mid', 'ai', 'active', extraCls(ai.active)) : '<div class="slot-empty mid">없음</div>';
+    for (let i = 0; i < 3; i++) aiBench.push(ai.bench[i] ? fcHTML(ai.bench[i], 'mini', 'ai', 'bench', extraCls(ai.bench[i])) : emptySlot);
+    const aiActive = ai.active ? fcHTML(ai.active, 'mid', 'ai', 'active', extraCls(ai.active)) : '<div class="slot-empty mid"><span>없음</span></div>';
 
     const myBench = [];
-    for (let i = 0; i < 3; i++) myBench.push(me.bench[i] ? fcHTML(me.bench[i], 'mini', 'player', 'bench', extraCls(me.bench[i])) : '<div class="slot-empty">빈 슬롯</div>');
-    const myActive = me.active ? fcHTML(me.active, 'mid', 'player', 'active', extraCls(me.active)) : '<div class="slot-empty mid">없음</div>';
+    for (let i = 0; i < 3; i++) myBench.push(me.bench[i] ? fcHTML(me.bench[i], 'mini', 'player', 'bench', extraCls(me.bench[i])) : emptySlot);
+    const myActive = me.active ? fcHTML(me.active, 'mid', 'player', 'active', extraCls(me.active)) : '<div class="slot-empty mid"><span>없음</span></div>';
 
     const orbType = me.orb;
+    const zoom = !!(UI.zoomActive && me.active && !b.winner && !b.setup);
     let ezCls = 'energy-zone ' + (orbType ? 'ready' : 'empty') + (UI.orbSel ? ' selected' : '');
     let ezStyle = '';
     if (orbType) { const c = TCOL[orbType]; ezStyle = ' style="--orb1:' + c[0] + ';--orb2:' + c[1] + ';--orbglow:' + c[2] + '"'; }
     const ezLabel = orbType ? (UI.orbSel ? '선택됨' : '에너지') : (me.turnNo === 1 && b.playerFirst ? '없음' : '사용됨');
+    const nextType = (me.energyZone && me.energyZone.length) ? me.energyZone[me.altIdx % me.energyZone.length] : null;
 
     const h = hintInfo(b);
     let centerHTML;
@@ -1518,32 +1662,12 @@
     else if (h.text) centerHTML = '<div class="bat-hint">' + h.text + '</div>';
     else centerHTML = '<div class="idle-hint">' + h.idle + '</div>';
 
-    const rcost = me.active ? retreatCost(me) : 0;
-    const canRetreat = canAct && me.active && me.bench.length > 0 && !me.flags.retreated && me.active.energy.length >= rcost;
-    const retreatHTML = '<button type="button" class="retreat-btn ' + (canRetreat ? 'can' : '') + '" data-act="retreat" ' + (canRetreat ? '' : 'disabled') + '>' +
-      '<span class="rb-t">후퇴' + (rcost === 0 ? ' 0' : '') + '</span>' +
-      '<span class="rb-c">' + (rcost > 0 ? new Array(Math.min(rcost, 4)).fill('<i class="orb ret"></i>').join('') : '') + (rcost > 4 ? '<span style="font-size:9px">+' + (rcost - 4) + '</span>' : '') + '</span></button>';
-
-    let atkHTML = '';
-    if (me.active) {
-      const actDef = defOf(me.active);
-      atkHTML = actDef.attacks.map((a, i) => {
-        const ok = canPlayerAttack(i);
-        const cost = orbs(a.cost, actDef.type, Math.min(me.active.energy.length, a.cost));
-        return '<button type="button" class="atk-btn ' + (ok ? 'can' : '') + '" data-act="attack" data-atk="' + i + '" ' + (ok ? '' : 'disabled') + '>' +
-          '<span class="atk-cost">' + cost + '</span><span class="atk-name">' + esc(a.name) + '</span><span class="atk-dmg">' + a.dmg + '</span></button>';
-      }).join('');
-    } else {
-      atkHTML = '<div class="atk-none">배틀필드에 몬스터가 없습니다</div>';
-    }
-
     let pill;
     if (b.winner) pill = '<div class="turn-pill over">배틀 종료</div>';
     else if (b.turnSide === 'ai') pill = '<div class="turn-pill foe">상대 턴</div>';
     else pill = '<div class="turn-pill me">내 턴</div>';
 
-    const handHTML = me.hand.length ? me.hand.map((inst, i) => handCardHTML(inst, i)).join('') : '<span class="hand-empty">손패가 비었습니다</span>';
-    const canEnd = canAct;
+    const handHTML = me.hand.length ? me.hand.map((inst, i) => handCardHTML(inst, i, me.hand.length)).join('') : '<span class="hand-empty">손패가 비었습니다</span>';
 
     const logItems = b.log.slice(0, 16).map(l => '<li>' + esc(l) + '</li>').join('') || '<li>배틀이 시작되었습니다</li>';
     const asideHTML = '<aside class="bat-side">' +
@@ -1552,31 +1676,54 @@
       '<div class="side-card"><h4>규칙</h4><p>매 턴 에너지 1개 · 기본 KO +1점 · ex KO +2점 · 약점 공격 +20 데미지 · 3포인트 선취 승리 · 후퇴는 턴당 1회</p></div>' +
       '</aside>';
 
-    return '<div class="battle-layout"><div class="battle-main">' +
-      '<div class="bat-top">' +
-      '<button type="button" class="forfeit-btn" data-act="forfeit" ' + (b.winner ? 'disabled' : '') + '>포기</button>' +
-      pill +
-      '<span class="bat-turnno">턴 ' + b.turnCount + '</span>' +
-      '</div>' +
+    return '<div class="battle-layout v2"><div class="battle-main">' +
       '<div class="bat-stage" id="batStage">' +
+      /* 1. top opponent strip */
+      '<div class="opp-strip">' +
+        '<div class="opp-strip-l">' +
+          '<button type="button" class="forfeit-btn" data-act="forfeit" aria-label="배틀 포기" ' + (b.winner ? 'disabled' : '') + '>포기</button>' +
+          '<div class="opp-id"><span class="who">' + esc(ai.name) + '</span><span id="pipsAi" class="pips-wrap">' + pipsHTML(b.points.ai) + '</span></div>' +
+        '</div>' +
+        '<div class="opp-hand" aria-label="상대 손패 ' + ai.hand.length + '장" title="상대 손패 ' + ai.hand.length + '장">' + oppHandHTML(ai.hand.length) + '</div>' +
+        '<div class="piles opp-piles" title="상대 덱 ' + ai.deck.length + '장 · 버림 ' + ai.discard.length + '장">' + pileHTML('deck', ai.deck.length) + pileHTML('disc', ai.discard.length) + '</div>' +
+      '</div>' +
+      /* 2+3. opponent bench + active */
       '<div class="side ai-side">' +
-      '<div class="side-head">' + pipsHTML(b.points.ai) + '<span class="who">' + esc(ai.name) + '</span><span class="hand-count">손패 ' + ai.hand.length + '</span></div>' +
-      '<div class="field-row"><div class="bench">' + aiBench.join('') + '</div><div class="active-slot">' + aiActive + '</div></div>' +
+        '<div class="bench-row"><div class="bench">' + aiBench.join('') + '</div></div>' +
+        '<div class="active-row"><div class="active-slot">' + aiActive + '</div></div>' +
       '</div>' +
-      '<div class="bat-center">' +
-      '<div class="ez-wrap"><button type="button" class="' + ezCls + '" id="energyOrb" data-act="energy-tap" ' + ezStyle + ' aria-label="에너지 존"></button><span class="ez-lbl" style="' + (orbType ? '' : 'color:#6b7897') + '">' + ezLabel + '</span></div>' +
-      '<div class="center-info">' + centerHTML + '</div>' +
-      retreatHTML +
+      /* 4. center arena horizon */
+      '<div class="arena-mid">' +
+        '<div class="arena-ring" aria-hidden="true"></div>' +
+        '<div class="turn-banner">' + pill + '<span class="bat-turnno">턴 ' + b.turnCount + '</span></div>' +
+        '<div class="center-info">' + centerHTML + '</div>' +
       '</div>' +
+      /* 5+6. player active + bench */
       '<div class="side me-side">' +
-      '<div class="field-row"><div class="active-slot">' + myActive + '</div><div class="bench">' + myBench.join('') + '</div></div>' +
-      '<div class="side-head"><span class="hand-count">손패 ' + me.hand.length + ' · 덱 ' + me.deck.length + '</span><span class="who">' + esc(me.name) + ' · ' + esc(b.deckName || '') + '</span>' + pipsHTML(b.points.player) + '</div>' +
+        '<div class="active-row"><div class="active-slot">' + myActive + '</div>' +
+          (zoom ? '' : '<div class="bat-dock">' + atkButtonsHTML(b) + retreatButtonHTML(b) + '</div>') +
+        '</div>' +
+        '<div class="bench-row"><div class="bench">' + myBench.join('') + '</div></div>' +
       '</div>' +
+      /* 7. bottom hud: piles + pips (left) | end turn + energy zone (right) */
+      '<div class="hud-bottom">' +
+        '<div class="hud-left">' +
+          '<div class="me-id"><span class="who">' + esc(me.name) + ' · ' + esc(b.deckName || '') + '</span><span id="pipsPlayer" class="pips-wrap">' + pipsHTML(b.points.player) + '</span></div>' +
+          '<div class="piles me-piles" title="내 덱 ' + me.deck.length + '장 · 버림 ' + me.discard.length + '장">' + pileHTML('deck', me.deck.length) + pileHTML('disc', me.discard.length) + '</div>' +
+        '</div>' +
+        '<div class="hud-right">' +
+          '<button type="button" class="end-turn" data-act="end-turn" ' + (canAct ? '' : 'disabled') + '>턴 종료</button>' +
+          '<div class="ez-wrap"><span class="ez-orbwrap">' +
+            (nextType ? '<i class="ez-next t-' + nextType + '" aria-hidden="true"></i>' : '') +
+            '<button type="button" class="' + ezCls + '" id="energyOrb" data-act="energy-tap" ' + ezStyle + ' aria-label="에너지 존"></button>' +
+            '<span class="ez-lbl' + (orbType ? '' : ' dim') + '">' + ezLabel + '</span>' +
+          '</span></div>' +
+        '</div>' +
       '</div>' +
+      (zoom ? activeZoomHTML(b) : '') +
+      '</div>' +
+      /* 8. bottom fanned hand arc */
       '<div class="hand-bar"><div class="hand-scroll" id="myHand">' + handHTML + '</div></div>' +
-      '<div class="bat-actions">' + atkHTML +
-      '<button type="button" class="end-turn" data-act="end-turn" ' + (canEnd ? '' : 'disabled') + '>턴 종료</button>' +
-      '</div>' +
       '</div>' + asideHTML + '</div>';
   }
 
@@ -1588,10 +1735,10 @@
       '<div class="setup-row">' + basics.map(x => {
         const d = defOf(x.h);
         return '<button type="button" class="fcard r' + d.rarity + ' t-' + d.type + '" data-act="choose-starter" data-hand="' + x.i + '">' +
+          '<div class="fc-top"><span class="fc-name">' + esc(d.name) + '</span>' + (d.ex ? '<span class="fc-ex">ex</span>' : '') + '<span class="fc-hp">' + d.hp + '</span></div>' +
           '<img class="fc-img" src="' + d.art + '" alt="" draggable="false">' +
           (d.rarity >= 4 ? '<div class="fc-holo"></div>' : '') +
           '<div class="fc-shade"></div>' +
-          '<div class="fc-top"><span class="fc-name">' + esc(d.name) + '</span><span class="fc-hp">' + d.hp + '</span></div>' +
           '</button>';
       }).join('') + '</div></div></div>';
   }
@@ -1621,7 +1768,7 @@
     if (b.turnSide !== 'player' || b.busy || b.pending) { toast('내 턴에만 카드를 낼 수 있습니다'); return; }
     const sd = b.player; const inst = sd.hand[handIdx]; if (!inst) return;
     const def = defOf(inst);
-    UI.orbSel = false; UI.target = null;
+    UI.orbSel = false; UI.target = null; UI.zoomActive = false;
     let acts = '';
     if (def.kind === 'monster' && def.stage === 0) {
       const ok = sd.bench.length < 3;
@@ -1645,6 +1792,7 @@
 
   function sheetPlay(handIdx) {
     const b = battle, sd = b && b.player; if (!b || b.turnSide !== 'player' || b.busy) return;
+    UI.zoomActive = false;
     const inst = sd.hand[handIdx]; if (!inst) return;
     const def = defOf(inst);
     closeOverlay('sheetOverlay');
@@ -1659,6 +1807,7 @@
 
   function sheetEvolve(handIdx) {
     const b = battle, sd = b && b.player; if (!b || b.turnSide !== 'player' || b.busy) return;
+    UI.zoomActive = false;
     const inst = sd.hand[handIdx]; if (!inst) return;
     const why = evolveBlockReason(b, inst); if (why) { toast(why); return; }
     closeOverlay('sheetOverlay');
@@ -1677,6 +1826,7 @@
 
   function useTrainerFromSheet(handIdx) {
     const b = battle, sd = b && b.player; if (!b || b.turnSide !== 'player' || b.busy) return;
+    UI.zoomActive = false;
     const inst = sd.hand[handIdx]; if (!inst) return;
     const def = defOf(inst); const chk = trainerCheck(b, inst); if (!chk.ok) { toast(chk.reason); return; }
     UI.target = null;
@@ -1714,7 +1864,7 @@
     const tiles = basics.map(d => {
       const dd = CARDS[d.cid];
       return '<button type="button" class="pk-tile in" data-act="scanner-pick" data-deck-uid="' + d.uid + '">' +
-        '<div class="fcard r' + dd.rarity + ' t-' + dd.type + '"><img class="fc-img" src="' + dd.art + '" alt="" draggable="false"><div class="fc-shade"></div><div class="fc-top"><span class="fc-name">' + esc(dd.name) + '</span><span class="fc-hp">' + dd.hp + '</span></div></div>' +
+        '<div class="fcard r' + dd.rarity + ' t-' + dd.type + '"><div class="fc-top"><span class="fc-name">' + esc(dd.name) + '</span><span class="fc-hp">' + dd.hp + '</span></div><img class="fc-img" src="' + dd.art + '" alt="" draggable="false"><div class="fc-shade"></div></div>' +
         '<span class="pk-n">' + esc(dd.name) + '</span></button>';
     }).join('');
     UI.scanner = { handIdx: handIdx };
@@ -1740,7 +1890,7 @@
 
   function endTurn() {
     const b = battle; if (!b || b.winner || b.turnSide !== 'player' || b.busy || b.pending) return;
-    UI.orbSel = false; UI.target = null;
+    UI.orbSel = false; UI.target = null; UI.zoomActive = false;
     logBoth(b, '나: 턴 종료');
     startTurn('ai');
   }
@@ -2031,7 +2181,8 @@
       case 'field-card': onFieldTap(t.dataset.side, t.dataset.zone, t.dataset.uid); break;
       case 'energy-tap': onEnergyTap(); break;
       case 'retreat': onRetreat(); break;
-      case 'cancel-target': UI.target = null; UI.orbSel = false; Sound.tap(); renderBattlePanel(); break;
+      case 'cancel-target': UI.target = null; UI.orbSel = false; UI.zoomActive = false; Sound.tap(); renderBattlePanel(); break;
+      case 'zoom-close': UI.zoomActive = false; Sound.tap(); renderBattlePanel(); break;
       case 'attack': playerAttack(parseInt(t.dataset.atk, 10)); break;
       case 'end-turn': endTurn(); break;
       case 'tier-start': Sound.resume(); Sound.tap(); startBattle(t.dataset.tier); break;
